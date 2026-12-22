@@ -278,3 +278,52 @@ describe("routing", () => {
         expect(vi.getTimerCount()).toBe(0);
     });
 });
+
+describe("rematch and closing, through the registry", () => {
+    /** Both seated, then round 1 left to run out so there is a result. */
+    function endedGame() {
+        const creator = new FakeConnection();
+        const joiner = new FakeConnection();
+        const code = open(creator);
+        registry.handle(joiner, JOINER_ID, { t: "join", hall: code });
+        vi.advanceTimersByTime(20_000);
+        return { creator, joiner, code };
+    }
+
+    test("a request and its approval start round 2", () => {
+        const { creator, joiner } = endedGame();
+        registry.handle(joiner, JOINER_ID, { t: "rematch" });
+        registry.handle(creator, CREATOR_ID, { t: "rematch" });
+        expect(creator.lastState()!.roundNumber).toBe(2);
+        expect(joiner.lastState()!.state.activePlayer).toBe(1);
+    });
+
+    test("a decline closes the hall and frees its slot, and the link is gone", () => {
+        const { creator, joiner, code } = endedGame();
+        registry.handle(joiner, JOINER_ID, { t: "rematch" });
+        registry.handle(creator, CREATOR_ID, { t: "decline" });
+        expect(registry.size).toBe(0);
+        const late = new FakeConnection();
+        registry.handle(late, JOINER_ID, { t: "join", hall: code });
+        expect(late.lastError()).toBe("hall_not_found");
+    });
+
+    test("players can open a new hall right after a decline", () => {
+        const { creator, joiner } = endedGame();
+        registry.handle(joiner, JOINER_ID, { t: "rematch" });
+        registry.handle(creator, CREATOR_ID, { t: "decline" });
+        const fresh = new FakeConnection();
+        registry.handle(fresh, CREATOR_ID, { t: "create" });
+        expect(fresh.sent[0].t).toBe("welcome");
+    });
+
+    test("a hall nobody is connected to is dropped after two minutes, and not before", () => {
+        const { creator, joiner } = endedGame();
+        registry.disconnect(creator);
+        registry.disconnect(joiner);
+        vi.advanceTimersByTime(119_999);
+        expect(registry.size).toBe(1);
+        vi.advanceTimersByTime(1);
+        expect(registry.size).toBe(0);
+    });
+});

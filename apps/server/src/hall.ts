@@ -18,6 +18,8 @@ export interface HallOptions {
     config?: EngineConfig;
     /** How long the link lasts while nobody has joined; null means it never expires. */
     linkMs?: number | null;
+    /** How long a started hall may sit with nobody connected before it is dropped; null means never. */
+    abandonMs?: number | null;
     /** Called once when the hall is over (see `finish`), so whoever keeps the hall can forget it. */
     onOver?: () => void;
 }
@@ -41,6 +43,9 @@ export class Hall {
     private linkEndsAt: number | null = null;
     private linkTimer: ReturnType<typeof setTimeout> | null = null;
     private readonly onOver: (() => void) | undefined;
+    private readonly abandonMs: number | null;
+    private abandonTimer: ReturnType<typeof setTimeout> | null = null;
+    private rematchBy: number | null = null;
     private finished = false;
 
     constructor(code: string, creatorId: string, creator: Connection, options: HallOptions = {}) {
@@ -48,6 +53,7 @@ export class Hall {
         this.config = options.config ?? STANDARD_CONFIG;
         this.linkMs = options.linkMs ?? null;
         this.onOver = options.onOver;
+        this.abandonMs = options.abandonMs ?? null;
         this.score = Array.from({ length: this.config.playerCount }, () => 0);
         this.seats.push({ playerId: creatorId, conn: creator, left: false });
         if (this.linkMs !== null) {
@@ -105,6 +111,7 @@ export class Hall {
             old.close();
         }
         seat.conn = conn;
+        this.watchAbandon();
         conn.send(this.welcome(seatIndex));
         if (this.session) {
             conn.send(this.stateMessage(this.session.getSnapshot()));
@@ -118,6 +125,7 @@ export class Hall {
         const seat = this.seats.find((s) => s.conn === conn);
         if (!seat) return; // already replaced or left, so nothing to update
         seat.conn = null;
+        this.watchAbandon();
         this.broadcast();
     }
 
@@ -137,9 +145,10 @@ export class Hall {
                 this.leave(seatIndex);
                 return;
             case "rematch":
+                this.rematch(conn, seatIndex);
+                return;
             case "decline":
-                // Rematch approval arrives in step 5.2d.
-                this.fail(conn, "not_allowed");
+                this.decline(conn, seatIndex);
                 return;
             default:
                 // create, join and ping belong to the layers around the hall.
@@ -152,6 +161,7 @@ export class Hall {
         const seat = this.seats[seatIndex];
         if (seat.left) return;
         seat.left = true;
+        this.rematchBy = null; // a pending request means nothing once either player has left
         const conn = seat.conn;
         seat.conn = null;
         // The session announces the result of this to the other screen (with the seat already marked as left).
@@ -159,11 +169,62 @@ export class Hall {
         this.session?.send({ type: "leave", player: seatIndex });
         conn?.close();
         if (this.seats.every((s) => s.left)) this.finish();
+        else this.watchAbandon();
+    }
+
+    /**
+     * After a round ends, either player may ask for another. The other sees the request and approves (by
+     * sending `rematch` too) or declines. Approving starts a new round in the same room with the other
+     * player to move first, because the starter alternates (spec section 6).
+     */
+    private rematch(conn: Connection, seatIndex: number): void {
+        const other = seatIndex === 0 ? 1 : 0;
+        if (!this.session || !this.roundIsOver() || this.seats[other].left) return this.fail(conn, "not_allowed");
+        if (this.rematchBy === seatIndex) return; // already asked; nothing to add
+        if (this.rematchBy === null) {
+            this.rematchBy = seatIndex;
+            this.broadcast();
+            return;
+        }
+        this.rematchBy = null;
+        this.session.rematch(); // starts the next round and announces it, with the request cleared
+    }
+
+    /** Refusing a rematch ends the game for both players: they go back to the landing board. */
+    private decline(conn: Connection, seatIndex: number): void {
+        const other = seatIndex === 0 ? 1 : 0;
+        if (this.rematchBy !== other) return this.fail(conn, "not_allowed"); // nothing to refuse
+        this.close("declined");
+    }
+
+    private roundIsOver(): boolean {
+        return this.session?.getSnapshot().state.phase === "ended";
+    }
+
+    // ---------- A hall nobody is in ----------
+
+    /**
+     * A started hall with nobody connected is dropped after a while, so players who simply closed their
+     * tabs do not hold one of the few slots for good. Anyone who comes back in time finds the game as it
+     * was (their stall clock has already run, as the spec says).
+     */
+    private watchAbandon(): void {
+        if (this.abandonMs === null || this.finished || !this.session) return;
+        if (this.seats.some((s) => s.conn !== null)) {
+            this.clearAbandonTimer();
+        } else if (this.abandonTimer === null) {
+            this.abandonTimer = setTimeout(() => this.finish(), this.abandonMs);
+        }
+    }
+
+    private clearAbandonTimer(): void {
+        if (this.abandonTimer !== null) clearTimeout(this.abandonTimer);
+        this.abandonTimer = null;
     }
 
     /**
      * Shut the hall: tell whoever is connected why, close their connections and end it. Used when the link
-     * expires, and (in step 5.2d) when a rematch is declined.
+     * expires and when a rematch is declined.
      */
     close(reason: ClosedReason): void {
         if (this.finished) return;
@@ -182,6 +243,7 @@ export class Hall {
     /** Stop everything: the clocks and the connections. Safe to call more than once. */
     dispose(): void {
         this.clearLinkTimer();
+        this.clearAbandonTimer();
         this.stopListening?.();
         this.stopListening = null;
         this.session?.close();
@@ -236,7 +298,7 @@ export class Hall {
                     online: this.seats.map((s) => s.conn !== null),
                     left: this.seats.map((s) => s.left),
                     score: [...this.score],
-                    rematchRequestedBy: null,
+                    rematchRequestedBy: this.rematchBy,
                 },
             },
         };

@@ -110,9 +110,9 @@ All four modes ship in the MVP. They share one mode-agnostic abstraction and one
 
 **Remote lifecycle.**
 
-1. The creator generates a link. This creates a hall whose ID derives from the creator's anonymous browser ID. The creator waits on a waiting screen that shows the link.
-2. The link expires after 30 seconds if nobody joins, and also if the creator leaves before anyone joins.
-3. The joiner opens the link, gets their own ID, and a room is formed with ID = creator ID plus joiner ID.
+1. The creator generates a link. This creates a hall with a random public code, which is what the link carries (decision 54). The creator takes seat 0 and waits on a waiting screen that shows the link.
+2. The link expires after 30 seconds if nobody joins, and also if the creator presses Leave before anyone joins. A dropped connection alone does not end it early (decision 57).
+3. The joiner opens the link, has their own anonymous ID, and takes seat 1 of the room.
 4. Round 1 starts. A third visitor sees "room is full".
 5. Rematches happen in the same room as new rounds.
 
@@ -126,7 +126,7 @@ All four modes ship in the MVP. They share one mode-agnostic abstraction and one
 
 **Leaving \[D\].** The Leave button opens a blurred confirmation dialog. Leaving on purpose counts as a loss, so the other player wins. In Remote and Random, the hall stays open until the remaining player also leaves, so they can see a win message instead of the game silently closing. After both have left, the hall closes, and players must create a new link or search again. In Local and Bot, leaving returns to the landing board (section 8).
 
-**Cap \[D\].** At most 10 server halls at once, to protect the free-tier host. Whether the 10 applies to Remote and Random together or to each separately is \[O\].
+**Cap \[D\].** At most 10 server halls at once, to protect the free-tier host. The 10 applies to Remote and Random together, and halls still waiting for an opponent have a smaller cap of their own, 3 (decision 59).
 
 ## 7. Stalls, disconnects and latency
 
@@ -207,7 +207,7 @@ The design file is in Figma and is still incomplete. This section records the be
 
 ## 10. Identity, abuse protection and limits \[D\]
 
-**Anonymous player ID.** On first visit the browser generates a random ID and stores it locally. The server uses it as the player's identity. It replaces any idea of identifying people by IP or Wi-Fi, so two people on the same network are two players. It also prevents a device matching with its own hall, and serves as the rejoin token. Weakness: clearing storage or using incognito creates a new ID.
+**Anonymous player ID.** On first visit the browser generates a random ID and stores it locally. The server uses it as the player's identity. It replaces any idea of identifying people by IP or Wi-Fi, so two people on the same network are two players. It also prevents a device matching with its own hall, and serves as the rejoin token, so it is a secret: it is never put in a link and never sent to the other player (decision 54). Weakness: clearing storage or using incognito creates a new ID.
 
 **Protection against abuse.**
 
@@ -266,11 +266,11 @@ The design file is in Figma and is still incomplete. This section records the be
 These are not blockers. Settle each while building, and record the answer in `docs/decisions.md`.
 
 1. **Latency policy \[O\].** See section 7.
-2. **Hall cap scope \[O\].** Is the cap of 10 total, or 10 each for Remote and Random? What does a player see when the cap is reached? Suggested: a "servers are busy, try again soon" message, which is not yet in the screen list.
+2. **Hall cap scope.** Settled by decision 59: 10 in total, with 3 for waiting halls. The text for a full server is still open. Suggested: a "servers are busy, try again soon" message, which is not yet in the screen list.
 3. **Link expiry length \[O\].** 30 seconds for an unjoined Remote link is tight when the link is sent through a messaging app. Tune it after the first real test.
 4. **Random's logo \[O\].** The decision is that Random keeps R with its name written under the avatar, because M for "Match" is ambiguous. Confirm.
 5. **Rematch in Local and Bot \[O\].** The pop-up flow is specified for Remote and Random. Assumed for Local and Bot: an immediate restart with alternating starter and no approval pop-up. Confirm. Implemented this way in Local and Bot.
-6. **Shared ending presentation \[O\].** Do both players get a crown, and how does the session scoreboard count it? Implemented so far: both players get a crown; the scoreboard rule is still open.
+6. **Shared ending presentation \[O\].** Do both players get a crown, and how does the session scoreboard count it? Implemented so far: both players get a crown, and on the scoreboard the shared ending counts one win for each player (decision 58).
 7. **Exact message texts \[O\].** Result messages, the guide message wording and the "waiting for approval" text. The current wording is recorded in section 8.
 8. **Claims policy \[O\].** Confirm the rule in section 1 that the game never claims to prevent or treat dementia.
 9. **Add-phase cue \[O\].** The plus signs are gone (decision 41): the add phase is told by the guide message and the ring on the new dot. The owner may revisit this after more playtests with older players, one of whom passed the device before adding their dot.
@@ -369,11 +369,19 @@ These are not blockers. Settle each while building, and record the answer in `do
 | 51 | The Learn Rules page is written text only for the MVP: six short numbered sentences in the simplest words, opened from a blue underlined "Learn how to play" button in the links row under the avatars on the landing screen (the row Leave and Rematch use in a game, so the landing layout does not change). Close at the top and Back at the bottom both return to the landing screen, and Escape does too. Images and the bot-vs-bot demo of decision 30 are dropped for now and listed under later ideas | Sections 8, 11 |
 | 52 | The rules page tells new players that a ring around the new dot means their turn is over (an older player passed the device before adding a dot), and it carries the honour-system line: "Remember where the dots are. Please don't write them down" | Sections 8, 10 |
 
-### Build decisions (2026-12-09, Remote)
+### Build decisions (Remote: server choice and protocol)
 
 | # | Decision | Where in this canon |
 | --- | --- | --- |
 | 53 | The real-time server for Remote (and later Random) is a thin custom server on the `ws` library, deployed on Render, not Colyseus. Reasons: the rules, the stall clock and the handoff already exist as one small unit (the Local transport) that the server can run as it is, so Colyseus's state sync would be bypassed; a seat is keyed by the anonymous player ID, so a second connection from the same browser takes back the same seat (this also removes the Strict Mode double-connect of the old scaffold) and rejoin after a closed tab needs no grace window; and the room logic is written against a small connection interface, so it is tested without sockets. The cost is that heartbeat, origin check, rate limit and hall cap are written by hand. The handoff timeline, the standard match config and the snapshot types move to the shared package `packages/session`, so the server and every screen agree on them. Settles decision 21 and open item 10 | Sections 9, 13 |
+| 54 | The hall code in a link is random and public. It is never derived from a player's anonymous browser ID, because that ID is the rejoin token and a link would hand it to the joiner. The server keeps the ID-to-seat mapping to itself, and no message to a screen carries any player's ID. The room has no ID of its own: it is the hall's two seats | Sections 6, 10 |
+| 55 | Every state message from the server carries the server's clock reading, and the snapshot's times (the stall clock, the end of a handoff) are on that clock. The screen shifts them by its receive time minus that reading, so a phone whose clock is wrong still draws the right countdown. The message's own delay is not removed; the latency policy stays open | Section 7 |
+| 56 | A screen may send only create, join, tap, leave, rematch, decline and ping. The server takes the player from the seat and never from the message, `timeout` is the server's alone, and every message is checked before use (a size limit, known fields only) | Section 9 |
+| 57 | While nobody has joined, only the creator pressing Leave ends the link early. A dropped connection does not, since it also happens when React Strict Mode opens and closes a connection in development, and the 30 s expiry covers a creator who just closes the tab | Section 6 |
+| 58 | Session scoreboard: a win is one point for the winner, whether the loser stalled, tapped wrong or left; the shared ending is one point for each player | Section 6, open item 6 |
+| 59 | Hall cap: 10 in total for Remote and Random together, with a separate cap of 3 for halls still waiting for an opponent; past either, the player sees a "servers are busy" message (error code `busy`) | Sections 6, 10, open item 2 |
+| 60 | Rematch on the server: it can be asked for only when the round is over and the other player has not left. The other player approves by sending a rematch request too, which starts the next round in the same room with the starter alternated and the score kept; declining closes the hall for both, who are told and disconnected. A pending request is dropped as soon as either player leaves, and a player who was offline sees it when they return | Section 6 |
+| 61 | A started hall with nobody connected is dropped after 2 minutes, so closed tabs do not hold one of the 10 slots for good. The spec had no rule for this; 2 minutes is a first guess, shorter than the host's 15 minute spin-down, to tune after a real test. A hall with a player connected but idle is not dropped, and the heartbeat and rate limit in step 5.3 are what guard against dead sockets and abuse | Sections 6, 10 |
 
 ## Appendix A: answers to the five open questions
 

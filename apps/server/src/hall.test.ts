@@ -120,7 +120,7 @@ describe("taps", () => {
         hall.dispose();
     });
 
-    test("rematch and decline wait for step 5.2d", () => {
+    test("a rematch cannot be asked for while the round is still live", () => {
         const { hall, creator } = playingHall();
         hall.receive(creator, { t: "rematch" });
         expect(creator.lastError()).toBe("not_allowed");
@@ -361,5 +361,184 @@ describe("the end of a hall", () => {
         hall.receive(creator, { t: "leave" });
         expect(onOver).toHaveBeenCalledTimes(1);
         expect(vi.getTimerCount()).toBe(0);
+    });
+});
+
+describe("rematch", () => {
+    /** Round 1 is over: the creator stalled out, so the joiner (seat 1) has won it. */
+    function endedHall(onOver = vi.fn()) {
+        const creator = new FakeConnection();
+        const joiner = new FakeConnection();
+        const hall = new Hall("hall-code", CREATOR_ID, creator, { onOver });
+        hall.join(JOINER_ID, joiner);
+        vi.advanceTimersByTime(STALL_MS);
+        return { hall, creator, joiner, onOver };
+    }
+
+    test("a request is shown to both screens, with the round still over", () => {
+        const { hall, creator, joiner } = endedHall();
+        hall.receive(joiner, { t: "rematch" });
+        for (const conn of [creator, joiner]) {
+            const snapshot = conn.lastState()!;
+            expect(snapshot.remote!.rematchRequestedBy).toBe(1);
+            expect(snapshot.state.phase).toBe("ended");
+            expect(snapshot.roundNumber).toBe(1);
+        }
+        hall.dispose();
+    });
+
+    test("asking twice says nothing new", () => {
+        const { hall, creator, joiner } = endedHall();
+        hall.receive(joiner, { t: "rematch" });
+        const before = creator.stateCount();
+        hall.receive(joiner, { t: "rematch" });
+        expect(creator.stateCount()).toBe(before);
+        hall.dispose();
+    });
+
+    test("approving starts round 2 with the other player to move, keeping the score", () => {
+        const { hall, creator, joiner } = endedHall();
+        hall.receive(joiner, { t: "rematch" });
+        hall.receive(creator, { t: "rematch" });
+        for (const conn of [creator, joiner]) {
+            const snapshot = conn.lastState()!;
+            expect(snapshot.roundNumber).toBe(2);
+            expect(snapshot.state.phase).toBe("add"); // a fresh round: nothing to replay yet, the first player adds a dot
+            expect(snapshot.state.activePlayer).toBe(1); // the starter alternates
+            expect(snapshot.clock).not.toBeNull();
+            expect(snapshot.remote!.rematchRequestedBy).toBeNull();
+            expect(snapshot.remote!.score).toEqual([0, 1]);
+        }
+        hall.dispose();
+    });
+
+    test("the starter alternates again in round 3, and each round is scored once", () => {
+        const { hall, creator, joiner } = endedHall();
+        hall.receive(joiner, { t: "rematch" });
+        hall.receive(creator, { t: "rematch" });
+        vi.advanceTimersByTime(STALL_MS); // seat 1 was to move and stalls out: seat 0 wins round 2
+        expect(creator.lastState()!.remote!.score).toEqual([1, 1]);
+        hall.receive(creator, { t: "rematch" });
+        hall.receive(joiner, { t: "rematch" });
+        const snapshot = joiner.lastState()!;
+        expect(snapshot.roundNumber).toBe(3);
+        expect(snapshot.state.activePlayer).toBe(0);
+        expect(snapshot.remote!.score).toEqual([1, 1]);
+        hall.dispose();
+    });
+
+    test("declining ends the game for both: they are told and disconnected, and the hall is over", () => {
+        const { hall, creator, joiner, onOver } = endedHall();
+        hall.receive(joiner, { t: "rematch" });
+        hall.receive(creator, { t: "decline" });
+        for (const conn of [creator, joiner]) {
+            expect(conn.sent[conn.sent.length - 1]).toEqual({ t: "closed", reason: "declined" });
+            expect(conn.closed).toBe(true);
+        }
+        expect(onOver).toHaveBeenCalledTimes(1);
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    test("there is nothing to decline unless the other player has asked", () => {
+        const { hall, creator, joiner } = endedHall();
+        hall.receive(creator, { t: "decline" });
+        expect(creator.lastError()).toBe("not_allowed");
+        hall.receive(joiner, { t: "rematch" });
+        hall.receive(joiner, { t: "decline" }); // their own request
+        expect(joiner.lastError()).toBe("not_allowed");
+        expect(hall.status).toBe("playing");
+        hall.dispose();
+    });
+
+    test("cannot be asked for once the other player has left", () => {
+        const { hall, creator, joiner } = endedHall();
+        hall.receive(joiner, { t: "leave" });
+        hall.receive(creator, { t: "rematch" });
+        expect(creator.lastError()).toBe("not_allowed");
+        hall.dispose();
+    });
+
+    test("a pending request is dropped when either player leaves", () => {
+        const { hall, creator, joiner } = endedHall();
+        hall.receive(joiner, { t: "rematch" });
+        hall.receive(joiner, { t: "leave" });
+        expect(creator.lastState()!.remote!.rematchRequestedBy).toBeNull();
+        expect(creator.lastState()!.remote!.left).toEqual([false, true]);
+        hall.dispose();
+    });
+
+    test("a player who was offline sees the request when they come back", () => {
+        const { hall, creator, joiner } = endedHall();
+        hall.disconnect(creator);
+        hall.receive(joiner, { t: "rematch" });
+        const back = new FakeConnection();
+        hall.join(CREATOR_ID, back);
+        expect(back.lastState()!.remote!.rematchRequestedBy).toBe(1);
+        hall.receive(back, { t: "rematch" });
+        expect(back.lastState()!.roundNumber).toBe(2);
+        hall.dispose();
+    });
+});
+
+describe("a hall nobody is in", () => {
+    const ABANDON_MS = 120_000;
+
+    function abandonable(onOver = vi.fn()) {
+        const creator = new FakeConnection();
+        const joiner = new FakeConnection();
+        const hall = new Hall("hall-code", CREATOR_ID, creator, { abandonMs: ABANDON_MS, onOver });
+        hall.join(JOINER_ID, joiner);
+        return { hall, creator, joiner, onOver };
+    }
+
+    test("is dropped once nobody has been connected for the set time", () => {
+        const { hall, creator, joiner, onOver } = abandonable();
+        hall.disconnect(creator);
+        hall.disconnect(joiner);
+        vi.advanceTimersByTime(ABANDON_MS - 1);
+        expect(onOver).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1);
+        expect(onOver).toHaveBeenCalledTimes(1);
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    test("is kept while even one player is connected", () => {
+        const { hall, creator, onOver } = abandonable();
+        hall.disconnect(creator);
+        vi.advanceTimersByTime(ABANDON_MS * 5);
+        expect(onOver).not.toHaveBeenCalled();
+        hall.dispose();
+    });
+
+    test("is kept if someone comes back in time, and the clock starts afresh the next time", () => {
+        const { hall, creator, joiner, onOver } = abandonable();
+        hall.disconnect(creator);
+        hall.disconnect(joiner);
+        vi.advanceTimersByTime(ABANDON_MS - 1_000);
+        hall.join(CREATOR_ID, new FakeConnection());
+        vi.advanceTimersByTime(ABANDON_MS * 2);
+        expect(onOver).not.toHaveBeenCalled();
+        hall.dispose();
+    });
+
+    test("counts a player who has left as gone: the other one dropping is enough", () => {
+        const { hall, creator, joiner, onOver } = abandonable();
+        hall.receive(joiner, { t: "leave" });
+        hall.disconnect(creator);
+        vi.advanceTimersByTime(ABANDON_MS);
+        expect(onOver).toHaveBeenCalledTimes(1);
+    });
+
+    test("never happens when no time is set", () => {
+        const creator = new FakeConnection();
+        const joiner = new FakeConnection();
+        const onOver = vi.fn();
+        const hall = new Hall("hall-code", CREATOR_ID, creator, { onOver });
+        hall.join(JOINER_ID, joiner);
+        hall.disconnect(creator);
+        hall.disconnect(joiner);
+        vi.advanceTimersByTime(ABANDON_MS * 10);
+        expect(onOver).not.toHaveBeenCalled();
+        hall.dispose();
     });
 });

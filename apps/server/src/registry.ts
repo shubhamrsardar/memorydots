@@ -3,12 +3,13 @@ import type { ClientMessage, ErrorCode } from "@memorydots/session";
 import type { Connection } from "./connection";
 import { Hall } from "./hall";
 import { randomHallCode } from "./hallCode";
-import { LINK_MS, MAX_HALLS, MAX_WAITING_HALLS } from "./limits";
+import { ABANDON_MS, LINK_MS, MAX_HALLS, MAX_WAITING_HALLS } from "./limits";
 
 export interface RegistryOptions {
     maxHalls?: number;
     maxWaitingHalls?: number;
     linkMs?: number;
+    abandonMs?: number;
     /** Makes a hall code. Replaceable so tests can force a clash. */
     makeCode?: () => string;
 }
@@ -24,12 +25,14 @@ export class HallRegistry {
     private readonly maxHalls: number;
     private readonly maxWaitingHalls: number;
     private readonly linkMs: number;
+    private readonly abandonMs: number;
     private readonly makeCode: () => string;
 
     constructor(options: RegistryOptions = {}) {
         this.maxHalls = options.maxHalls ?? MAX_HALLS;
         this.maxWaitingHalls = options.maxWaitingHalls ?? MAX_WAITING_HALLS;
         this.linkMs = options.linkMs ?? LINK_MS;
+        this.abandonMs = options.abandonMs ?? ABANDON_MS;
         this.makeCode = options.makeCode ?? randomHallCode;
     }
 
@@ -95,6 +98,7 @@ export class HallRegistry {
         const code = this.freshCode();
         const hall = new Hall(code, playerId, conn, {
             linkMs: this.linkMs,
+            abandonMs: this.abandonMs,
             onOver: () => this.forget(code),
         });
         this.halls.set(code, hall);
