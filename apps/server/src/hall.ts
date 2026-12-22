@@ -1,5 +1,5 @@
 import { GameSession, STANDARD_CONFIG, roundScore } from "@memorydots/session";
-import type { ClientMessage, ErrorCode, ServerMessage, Snapshot } from "@memorydots/session";
+import type { ClientMessage, ClosedReason, ErrorCode, ServerMessage, Snapshot } from "@memorydots/session";
 import type { EngineConfig } from "@memorydots/engine";
 import type { Connection } from "./connection";
 
@@ -13,6 +13,14 @@ interface Seat {
 
 /** What happened to a `join`. A refusal has already been told to the screen. */
 export type JoinResult = "seated" | "reattached" | "full" | "left" | "closed";
+
+export interface HallOptions {
+    config?: EngineConfig;
+    /** How long the link lasts while nobody has joined; null means it never expires. */
+    linkMs?: number | null;
+    /** Called once when the hall is over (see `finish`), so whoever keeps the hall can forget it. */
+    onOver?: () => void;
+}
 
 /**
  * One hall: two seats and, once both are taken, the game running between them. The creator holds seat 0
@@ -29,12 +37,23 @@ export class Hall {
     private stopListening: (() => void) | null = null;
     private readonly score: number[];
     private scoredRound = 0;
+    private readonly linkMs: number | null;
+    private linkEndsAt: number | null = null;
+    private linkTimer: ReturnType<typeof setTimeout> | null = null;
+    private readonly onOver: (() => void) | undefined;
+    private finished = false;
 
-    constructor(code: string, creatorId: string, creator: Connection, config: EngineConfig = STANDARD_CONFIG) {
+    constructor(code: string, creatorId: string, creator: Connection, options: HallOptions = {}) {
         this.code = code;
-        this.config = config;
-        this.score = Array.from({ length: config.playerCount }, () => 0);
+        this.config = options.config ?? STANDARD_CONFIG;
+        this.linkMs = options.linkMs ?? null;
+        this.onOver = options.onOver;
+        this.score = Array.from({ length: this.config.playerCount }, () => 0);
         this.seats.push({ playerId: creatorId, conn: creator, left: false });
+        if (this.linkMs !== null) {
+            this.linkEndsAt = Date.now() + this.linkMs;
+            this.linkTimer = setTimeout(() => this.close("expired"), this.linkMs);
+        }
         creator.send(this.welcome(0));
     }
 
@@ -43,9 +62,18 @@ export class Hall {
         return this.session ? "playing" : "waiting";
     }
 
+    /** Whether this player holds a seat in the hall and has not left it. */
+    hasPlayer(playerId: string): boolean {
+        return this.seats.some((seat) => seat.playerId === playerId && !seat.left);
+    }
+
     // ---------- Joining, leaving and coming back ----------
 
     join(playerId: string, conn: Connection): JoinResult {
+        if (this.finished) {
+            this.fail(conn, "hall_not_found");
+            return "closed";
+        }
         const seatIndex = this.seats.findIndex((seat) => seat.playerId === playerId);
         if (seatIndex >= 0) return this.reattach(seatIndex, conn);
 
@@ -96,6 +124,7 @@ export class Hall {
     // ---------- Messages from a seated screen ----------
 
     receive(conn: Connection, message: ClientMessage): void {
+        if (this.finished) return;
         const seatIndex = this.seats.findIndex((s) => s.conn === conn);
         if (seatIndex < 0) return; // a connection that does not hold a seat, for instance a replaced one
 
@@ -129,10 +158,30 @@ export class Hall {
         // If the round is live it ends with a loss; if it is over, the engine refuses and nothing is counted.
         this.session?.send({ type: "leave", player: seatIndex });
         conn?.close();
+        if (this.seats.every((s) => s.left)) this.finish();
     }
 
-    /** Stop everything: the clocks and the connections. */
+    /**
+     * Shut the hall: tell whoever is connected why, close their connections and end it. Used when the link
+     * expires, and (in step 5.2d) when a rematch is declined.
+     */
+    close(reason: ClosedReason): void {
+        if (this.finished) return;
+        for (const seat of this.seats) seat.conn?.send({ t: "closed", reason });
+        this.finish();
+    }
+
+    /** The hall is over: stop everything and tell the owner of the hall, once. */
+    private finish(): void {
+        if (this.finished) return;
+        this.finished = true;
+        this.dispose();
+        this.onOver?.();
+    }
+
+    /** Stop everything: the clocks and the connections. Safe to call more than once. */
     dispose(): void {
+        this.clearLinkTimer();
         this.stopListening?.();
         this.stopListening = null;
         this.session?.close();
@@ -145,7 +194,14 @@ export class Hall {
 
     // ---------- The game ----------
 
+    private clearLinkTimer(): void {
+        if (this.linkTimer !== null) clearTimeout(this.linkTimer);
+        this.linkTimer = null;
+        this.linkEndsAt = null;
+    }
+
     private startFirstRound(): void {
+        this.clearLinkTimer(); // the link has done its job
         // The creator is seat 0 and always goes first in round 1 (decision, spec section 6).
         this.session = new GameSession(this.config, 0);
         this.stopListening = this.session.onState((snapshot) => this.onSnapshot(snapshot));
@@ -164,8 +220,10 @@ export class Hall {
     // ---------- Messages to the screens ----------
 
     private welcome(seat: number): ServerMessage {
-        // How long the link lasts while waiting is added with the link expiry in step 5.2c.
-        return { t: "welcome", hall: this.code, seat, waitingMs: null };
+        // While nobody has joined, the creator (and only the creator) is told how much of the link is left.
+        const waitingMs =
+            seat === 0 && this.linkEndsAt !== null && !this.session ? Math.max(0, this.linkEndsAt - Date.now()) : null;
+        return { t: "welcome", hall: this.code, seat, waitingMs };
     }
 
     private stateMessage(snapshot: Snapshot): ServerMessage {

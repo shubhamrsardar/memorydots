@@ -270,3 +270,96 @@ describe("privacy and cleanup", () => {
         expect(vi.getTimerCount()).toBe(0);
     });
 });
+
+describe("the link", () => {
+    const LINK_MS = 30_000;
+
+    function waitingHall(onOver = vi.fn()) {
+        const creator = new FakeConnection();
+        const hall = new Hall("hall-code", CREATOR_ID, creator, { linkMs: LINK_MS, onOver });
+        return { hall, creator, onOver };
+    }
+
+    test("tells the creator how long the link lasts", () => {
+        const { hall, creator } = waitingHall();
+        expect(creator.sent[0]).toEqual({ t: "welcome", hall: "hall-code", seat: 0, waitingMs: LINK_MS });
+        hall.dispose();
+    });
+
+    test("expires after 30 s with nobody joined: the creator is told, and the hall is over once", () => {
+        const { hall, creator, onOver } = waitingHall();
+        vi.advanceTimersByTime(LINK_MS);
+        expect(creator.sent[creator.sent.length - 1]).toEqual({ t: "closed", reason: "expired" });
+        expect(creator.closed).toBe(true);
+        expect(onOver).toHaveBeenCalledTimes(1);
+        hall.dispose();
+        expect(onOver).toHaveBeenCalledTimes(1);
+    });
+
+    test("cannot be joined after it has expired", () => {
+        const { hall } = waitingHall();
+        vi.advanceTimersByTime(LINK_MS);
+        const joiner = new FakeConnection();
+        expect(hall.join(JOINER_ID, joiner)).toBe("closed");
+        expect(joiner.lastError()).toBe("hall_not_found");
+    });
+
+    test("joining before the end keeps the hall: the link no longer expires it", () => {
+        const { hall, onOver } = waitingHall();
+        vi.advanceTimersByTime(10_000);
+        hall.join(JOINER_ID, new FakeConnection());
+        vi.advanceTimersByTime(LINK_MS * 3);
+        expect(onOver).not.toHaveBeenCalled();
+        expect(hall.status).toBe("playing");
+        hall.dispose();
+    });
+
+    test("the creator pressing Leave before anyone joins ends it at once and stops the timer", () => {
+        const { hall, creator, onOver } = waitingHall();
+        hall.receive(creator, { t: "leave" });
+        expect(onOver).toHaveBeenCalledTimes(1);
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    test("a dropped connection alone does not end it early (decision 57)", () => {
+        const { hall, creator, onOver } = waitingHall();
+        hall.disconnect(creator);
+        vi.advanceTimersByTime(LINK_MS - 1);
+        expect(onOver).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1);
+        expect(onOver).toHaveBeenCalledTimes(1);
+    });
+
+    test("a creator who comes back is told how much of the link is left", () => {
+        const { hall, creator } = waitingHall();
+        vi.advanceTimersByTime(10_000);
+        hall.disconnect(creator);
+        const again = new FakeConnection();
+        hall.join(CREATOR_ID, again);
+        expect(again.sent[0]).toEqual({ t: "welcome", hall: "hall-code", seat: 0, waitingMs: 20_000 });
+        hall.dispose();
+    });
+
+    test("the joiner is told no link time, since the game starts", () => {
+        const { hall } = waitingHall();
+        const joiner = new FakeConnection();
+        hall.join(JOINER_ID, joiner);
+        expect(joiner.sent[0]).toEqual({ t: "welcome", hall: "hall-code", seat: 1, waitingMs: null });
+        hall.dispose();
+    });
+});
+
+describe("the end of a hall", () => {
+    test("is reached when both players have left, and not before", () => {
+        const onOver = vi.fn();
+        const creator = new FakeConnection();
+        const joiner = new FakeConnection();
+        const hall = new Hall("hall-code", CREATOR_ID, creator, { onOver });
+        hall.join(JOINER_ID, joiner);
+        hall.receive(joiner, { t: "leave" });
+        expect(onOver).not.toHaveBeenCalled();
+        hall.receive(creator, { t: "leave" });
+        expect(onOver).toHaveBeenCalledTimes(1);
+        expect(vi.getTimerCount()).toBe(0);
+    });
+});
