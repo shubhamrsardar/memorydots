@@ -22,6 +22,21 @@ export interface Handoff {
     endsAt: number;     // epoch ms
 }
 
+/**
+ * What only a networked game (Remote, Random) knows about the room. Local and Bot leave it out of the
+ * snapshot, so a screen that has no use for it never needs to look. Every list has one entry per seat.
+ */
+export interface RemoteInfo {
+    /** Whether that player has a live connection right now; false shows the low-network icon on their avatar. */
+    online: boolean[];
+    /** Whether that player has pressed Leave; the hall stays open for the other player to read the result. */
+    left: boolean[];
+    /** Rounds won in this room so far (see score.ts); held in server memory and cleared when the hall closes. */
+    score: number[];
+    /** The seat that asked for a rematch and is waiting for the other player to approve, or null. */
+    rematchRequestedBy: number | null;
+}
+
 /** Everything the UI needs to render one moment of a round. */
 export interface Snapshot {
     config: EngineConfig;
@@ -39,4 +54,6 @@ export interface Snapshot {
     handoff: Handoff | null;
     /** 1 for the first round, +1 for every rematch. */
     roundNumber: number;
+    /** Set only by the Remote and Random server. */
+    remote?: RemoteInfo;
 }
