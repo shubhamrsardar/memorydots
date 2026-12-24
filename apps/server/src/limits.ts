@@ -25,6 +25,21 @@ export const MAX_BAD_MESSAGES = 10;
 export const CREATES_PER_WINDOW = 5;
 export const CREATE_WINDOW_MS = 600_000;
 
+// What the real server does with sockets (decision 64).
+
+/** A ping goes out this often; a socket that never answered the last one is cut off. */
+export const HEARTBEAT_MS = 25_000;
+
+/** The largest message accepted, in bytes. Real messages are under 100. */
+export const MAX_PAYLOAD_BYTES = 1_024;
+
+/** Open connections at once, in all and from one address. */
+export const MAX_CONNECTIONS = 200;
+export const MAX_CONNECTIONS_PER_IP = 10;
+
+/** After a close is asked for, how long to wait for the other end before cutting the socket. */
+export const CLOSE_GRACE_MS = 2_000;
+
 /**
  * How long a started hall may sit with nobody connected before it is dropped, so a closed tab does not
  * hold one of the ten slots for good. The spec has no rule for this; the length is a first guess, shorter
