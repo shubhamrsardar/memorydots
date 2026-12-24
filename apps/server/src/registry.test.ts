@@ -327,3 +327,22 @@ describe("rematch and closing, through the registry", () => {
         expect(registry.size).toBe(0);
     });
 });
+
+describe("things the connection layer relies on", () => {
+    test("hasHall is true for a player in a hall, and false once they have left or never joined", () => {
+        const creator = new FakeConnection();
+        const code = open(creator);
+        expect(registry.hasHall(CREATOR_ID)).toBe(true);
+        expect(registry.hasHall(JOINER_ID)).toBe(false);
+        registry.handle(new FakeConnection(), JOINER_ID, { t: "join", hall: code });
+        registry.handle(creator, CREATOR_ID, { t: "leave" });
+        expect(registry.hasHall(CREATOR_ID)).toBe(false);
+        expect(registry.hasHall(JOINER_ID)).toBe(true);
+    });
+
+    test("a hello that reaches the registry is refused: identity is settled earlier, once", () => {
+        const conn = new FakeConnection();
+        registry.handle(conn, CREATOR_ID, { t: "hello", id: JOINER_ID });
+        expect(conn.lastError()).toBe("bad_message");
+    });
+});

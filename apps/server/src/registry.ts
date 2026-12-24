@@ -40,6 +40,11 @@ export class HallRegistry {
         return this.halls.size;
     }
 
+    /** Whether this player is in a hall and has not left it. */
+    hasHall(playerId: string): boolean {
+        return this.hallOf(playerId) !== null;
+    }
+
     get waitingCount(): number {
         let n = 0;
         for (const hall of this.halls.values()) if (hall.status === "waiting") n++;
@@ -60,6 +65,8 @@ export class HallRegistry {
             case "ping":
                 conn.send({ t: "pong", at: message.at, serverNow: Date.now() });
                 return;
+            case "hello":
+                return fail(conn, "bad_message"); // identity is settled by the connection layer, once
             default: {
                 const hall = this.hallOfConnection.get(conn);
                 if (!hall) return fail(conn, "not_allowed");
