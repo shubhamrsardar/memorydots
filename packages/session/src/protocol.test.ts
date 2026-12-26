@@ -25,6 +25,10 @@ describe("isHallCode", () => {
 
 describe("parseClientMessage", () => {
     test("accepts each message a screen may send", () => {
+        expect(parseClientMessage({ t: "hello", id: "3f9c2a7e-1b4d-4c8e-9a10-5d6e7f8a9b0c" })).toEqual({
+            t: "hello",
+            id: "3f9c2a7e-1b4d-4c8e-9a10-5d6e7f8a9b0c",
+        });
         expect(parseClientMessage({ t: "create" })).toEqual({ t: "create" });
         expect(parseClientMessage({ t: "join", hall: "k7Qp-x9Z" })).toEqual({ t: "join", hall: "k7Qp-x9Z" });
         expect(parseClientMessage({ t: "tap", dot: 0 })).toEqual({ t: "tap", dot: 0 });
@@ -51,6 +55,9 @@ describe("parseClientMessage", () => {
         expect(parseClientMessage({})).toBeNull();
         expect(parseClientMessage({ t: 5 })).toBeNull();
         expect(parseClientMessage({ t: "dance" })).toBeNull();
+        expect(parseClientMessage({ t: "hello" })).toBeNull();
+        expect(parseClientMessage({ t: "hello", id: "short" })).toBeNull();
+        expect(parseClientMessage({ t: "hello", id: 1234567890123456 })).toBeNull();
         expect(parseClientMessage({ t: "join" })).toBeNull();
         expect(parseClientMessage({ t: "join", hall: "../etc" })).toBeNull();
         expect(parseClientMessage({ t: "tap" })).toBeNull();

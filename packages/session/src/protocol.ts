@@ -21,6 +21,7 @@ export function isHallCode(value: unknown): value is string {
 // ---------- Screen to server ----------
 
 export type ClientMessage =
+    | { t: "hello"; id: string }       // the first message on every connection: who this browser is (decision 62)
     | { t: "create" }                  // open a hall and wait for a friend; the creator takes seat 0
     | { t: "join"; hall: string }      // open a link; also how a returning player takes their seat back
     | { t: "tap"; dot: number }
@@ -46,6 +47,8 @@ export function parseClientMessage(value: unknown): ClientMessage | null {
         case "rematch":
         case "decline":
             return { t: m.t };
+        case "hello":
+            return isPlayerId(m.id) ? { t: "hello", id: m.id } : null;
         case "join":
             return isHallCode(m.hall) ? { t: "join", hall: m.hall } : null;
         case "tap":
