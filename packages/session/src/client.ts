@@ -10,10 +10,15 @@ import { snapshotFromServer } from "./wire";
 export interface SocketLike {
     send(text: string): void;
     close(): void;
-    onopen: ((event?: unknown) => void) | null;
-    onmessage: ((event: { data: unknown }) => void) | null;
-    onclose: ((event?: unknown) => void) | null;
-    onerror: ((event?: unknown) => void) | null;
+    // The handlers' events are typed `any` on purpose: a browser WebSocket declares them as `Event` and
+    // `MessageEvent`, the `ws` library as its own event classes, and TypeScript only accepts both as a
+    // `SocketLike` if the parameter is not narrower than either. The client reads only `event.data`.
+    /* eslint-disable @typescript-eslint/no-explicit-any */
+    onopen: ((event: any) => void) | null;
+    onmessage: ((event: any) => void) | null;
+    onclose: ((event: any) => void) | null;
+    onerror: ((event: any) => void) | null;
+    /* eslint-enable @typescript-eslint/no-explicit-any */
 }
 
 /** How a game is entered: open a new hall, or take a seat in the one a link points to. */

@@ -2,10 +2,10 @@ import type { SocketLike } from "./client";
 
 /** A socket the tests control: they open it, feed it server messages and close it. Not exported from the package. */
 export class FakeSocket implements SocketLike {
-    onopen: ((event?: unknown) => void) | null = null;
-    onmessage: ((event: { data: unknown }) => void) | null = null;
-    onclose: ((event?: unknown) => void) | null = null;
-    onerror: ((event?: unknown) => void) | null = null;
+    onopen: SocketLike["onopen"] = null;
+    onmessage: SocketLike["onmessage"] = null;
+    onclose: SocketLike["onclose"] = null;
+    onerror: SocketLike["onerror"] = null;
     readonly sent: string[] = [];
     closeCalls = 0;
 
@@ -26,12 +26,12 @@ export class FakeSocket implements SocketLike {
 
     // The test acting as the network and the server:
     open(): void {
-        this.onopen?.();
+        this.onopen?.(undefined);
     }
     receive(message: object | string | ArrayBuffer): void {
         this.onmessage?.({ data: typeof message === "object" && !(message instanceof ArrayBuffer) ? JSON.stringify(message) : message });
     }
     serverCloses(): void {
-        this.onclose?.();
+        this.onclose?.(undefined);
     }
 }
