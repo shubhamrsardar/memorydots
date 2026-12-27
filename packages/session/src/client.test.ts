@@ -123,6 +123,17 @@ describe("snapshots", () => {
         expect(client.getSnapshot()!.clock).toEqual({ countdownStartsAt: 15_000, stallsOutAt: 25_000 });
     });
 
+    test("says whether there is a snapshot yet, and still has it after the connection drops", () => {
+        const client = make();
+        expect(client.hasSnapshot()).toBe(false);
+        current().open();
+        current().receive(welcome(0));
+        current().receive(state());
+        expect(client.hasSnapshot()).toBe(true);
+        current().serverCloses();
+        expect(client.hasSnapshot()).toBe(true);
+    });
+
     test("hands every snapshot to the screen, and the latest at once to a late listener", () => {
         const client = make();
         const seen: number[] = [];

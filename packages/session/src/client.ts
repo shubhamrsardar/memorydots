@@ -124,6 +124,11 @@ export class RemoteClient {
         return this.snapshot;
     }
 
+    /** Whether a game has started, so there is a snapshot to show (also after the connection drops). */
+    hasSnapshot(): boolean {
+        return this.snapshot !== null;
+    }
+
     onState(callback: Listener<Snapshot>): () => void {
         this.stateListeners.add(callback);
         if (this.snapshot) callback(this.snapshot);
