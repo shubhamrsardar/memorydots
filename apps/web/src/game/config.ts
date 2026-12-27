@@ -39,6 +39,10 @@ export const BOT_PLAYERS: PlayerInfo[] = [
   { name: "Bot", logo: "B", turnLabel: "Bot's turn", winLabel: "Bot wins" },
 ];
 export const BOT_HUMAN_INDEX = 0;
+
+// Remote mode: the other person is "Remote" (logo R). On your own screen you are "You", and the creator is
+// always on the left, so the order depends on which seat you hold (see remotePlayers).
+export const REMOTE: PlayerInfo = { name: "Remote", logo: "R", turnLabel: "Remote's turn", winLabel: "Remote wins" };
 export const BOT_PLAYER_INDEX = 1;
 
 // Bot pacing. The bot replays at the pace the player replayed at in their last turn (the median gap

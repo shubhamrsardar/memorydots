@@ -1,17 +1,19 @@
 "use client";
 
-import { OPPONENT_OPTIONS } from "../game/opponents";
+import { opponentOptions } from "../game/opponents";
 import type { OpponentKind } from "../game/opponents";
 import { useModalDialog } from "./useModalDialog";
 
 interface OpponentDialogProps {
+    /** Whether Remote can be offered (a game server is configured). */
+    remoteAvailable: boolean;
     onChoose: (kind: OpponentKind) => void;
     onClose: () => void;
 }
 
 // A native modal <dialog> listing the opponents: the browser handles the focus trap and Escape.
 // Render it only while it should be open. Every option looks the same: none is preselected.
-export default function OpponentDialog({ onChoose, onClose }: OpponentDialogProps) {
+export default function OpponentDialog({ remoteAvailable, onChoose, onClose }: OpponentDialogProps) {
     const ref = useModalDialog();
 
     return (
@@ -26,7 +28,7 @@ export default function OpponentDialog({ onChoose, onClose }: OpponentDialogProp
                 Choose an opponent
             </h2>
             <ul className="mt-4 space-y-2">
-                {OPPONENT_OPTIONS.map((option) => (
+                {opponentOptions(remoteAvailable).map((option) => (
                     <li key={option.kind}>
                         <button
                             type="button"

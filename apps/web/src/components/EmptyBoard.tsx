@@ -16,11 +16,15 @@ interface EmptyBoardProps {
     onChoose: (kind: OpponentKind) => void;
     /** Opens the rules page. */
     onLearn: () => void;
+    /** Why the last game ended, if it ended without the player choosing to (a full room, an expired link). */
+    notice?: string | null;
+    /** Whether Remote can be offered (a game server is configured). */
+    remoteAvailable?: boolean;
 }
 
 // The landing screen: the same layout as a game (board, avatars, guide bar), but the dots are untappable
 // until an opponent is added in the empty slot on the right.
-export default function EmptyBoard({ onChoose, onLearn }: EmptyBoardProps) {
+export default function EmptyBoard({ onChoose, onLearn, notice = null, remoteAvailable = false }: EmptyBoardProps) {
     const [choosing, setChoosing] = useState(false);
     const dots = getIdleDotViews(BOARD_DOT_COUNT);
 
@@ -36,11 +40,11 @@ export default function EmptyBoard({ onChoose, onLearn }: EmptyBoardProps) {
             </div>
 
             {/* The links row is where Leave and Rematch sit in a game, so the layout is the same. */}
-            <GuideBar message="Add an opponent to start">
+            <GuideBar message={notice ?? "Add an opponent to start"}>
                 <TextButton onClick={onLearn}>Learn how to play</TextButton>
             </GuideBar>
 
-            {choosing && <OpponentDialog onChoose={onChoose} onClose={() => setChoosing(false)} />}
+            {choosing && <OpponentDialog remoteAvailable={remoteAvailable} onChoose={onChoose} onClose={() => setChoosing(false)} />}
         </div>
     );
 }
