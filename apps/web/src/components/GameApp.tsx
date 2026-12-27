@@ -4,7 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import type { RemoteIntent } from "@memorydots/session";
 import type { OpponentKind } from "../game/opponents";
 import { readHallParam, readSlot, syncHallInUrl } from "../game/remoteLink";
-import { SERVER_URL } from "../game/serverUrl";
+import { SERVER_URL, healthUrlFor } from "../game/serverUrl";
+import { serverNote } from "../game/serverWake";
+import { useOnline, useServerHealth } from "../game/useRemote";
 import BotGame from "./BotGame";
 import EmptyBoard from "./EmptyBoard";
 import LearnRules from "./LearnRules";
@@ -26,6 +28,12 @@ export default function GameApp() {
     const [mode, setMode] = useState<Mode | null>(null);
     const [learning, setLearning] = useState(false);
     const [notice, setNotice] = useState<string | null>(null);
+
+    // On the landing board, ask the game server's health check: it starts a sleeping host waking up before the
+    // player chooses Remote, and lets the board say so. Not asked while a game or the rules page is open.
+    const onLanding = mode === null && !learning;
+    const health = useServerHealth(onLanding && SERVER_URL !== null ? healthUrlFor(SERVER_URL) : null);
+    const online = useOnline();
 
     // A friend opening the link: the hall code is in the address. (Read after the page has loaded, so the
     // first render matches what the server drew.)
@@ -76,6 +84,7 @@ export default function GameApp() {
             }}
             notice={notice}
             remoteAvailable={SERVER_URL !== null}
+            serverNote={SERVER_URL !== null ? serverNote(health, online) : null}
         />
     );
 }

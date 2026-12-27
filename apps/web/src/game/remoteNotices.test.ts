@@ -1,12 +1,29 @@
 import { describe, expect, test } from "vitest";
 import type { RemoteStatus } from "@memorydots/session";
-import { WAKING_AFTER_MS, connectingMessage, isTerminal, noticeForStatus, secondsUntil } from "./remoteNotices";
+import { WAKING_AFTER_MS, connectingMessage, isTerminal, lobbyMessage, noticeForStatus, secondsUntil } from "./remoteNotices";
 
 describe("connectingMessage", () => {
     test("says connecting at first and that the server is waking up after a while", () => {
         expect(connectingMessage(1_000, 1_000)).toBe("Connecting…");
         expect(connectingMessage(1_000, 1_000 + WAKING_AFTER_MS - 1)).toBe("Connecting…");
         expect(connectingMessage(1_000, 1_000 + WAKING_AFTER_MS)).toBe("Waking the server, about a minute");
+    });
+});
+
+describe("lobbyMessage", () => {
+    test("says connecting, or that the server is waking, while connecting", () => {
+        expect(lobbyMessage("connecting", 0, 1_000, true)).toBe("Connecting…");
+        expect(lobbyMessage("connecting", 0, WAKING_AFTER_MS, true)).toBe("Waking the server, about a minute");
+    });
+
+    test("says reconnecting after a drop, however long it takes", () => {
+        expect(lobbyMessage("reconnecting", 0, 1_000, true)).toBe("Reconnecting…");
+        expect(lobbyMessage("reconnecting", 0, WAKING_AFTER_MS * 5, true)).toBe("Reconnecting…");
+    });
+
+    test("says the player is offline first, in either case", () => {
+        expect(lobbyMessage("connecting", 0, WAKING_AFTER_MS * 5, false)).toBe("You're offline");
+        expect(lobbyMessage("reconnecting", 0, 0, false)).toBe("You're offline");
     });
 });
 

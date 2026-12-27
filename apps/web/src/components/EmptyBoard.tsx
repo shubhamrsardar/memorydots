@@ -20,11 +20,13 @@ interface EmptyBoardProps {
     notice?: string | null;
     /** Whether Remote can be offered (a game server is configured). */
     remoteAvailable?: boolean;
+    /** A quiet line about the game server (waking up, unreachable, offline), shown under the message. */
+    serverNote?: string | null;
 }
 
 // The landing screen: the same layout as a game (board, avatars, guide bar), but the dots are untappable
 // until an opponent is added in the empty slot on the right.
-export default function EmptyBoard({ onChoose, onLearn, notice = null, remoteAvailable = false }: EmptyBoardProps) {
+export default function EmptyBoard({ onChoose, onLearn, notice = null, remoteAvailable = false, serverNote = null }: EmptyBoardProps) {
     const [choosing, setChoosing] = useState(false);
     const dots = getIdleDotViews(BOARD_DOT_COUNT);
 
@@ -40,7 +42,7 @@ export default function EmptyBoard({ onChoose, onLearn, notice = null, remoteAva
             </div>
 
             {/* The links row is where Leave and Rematch sit in a game, so the layout is the same. */}
-            <GuideBar message={notice ?? "Add an opponent to start"}>
+            <GuideBar message={notice ?? "Add an opponent to start"} detail={serverNote}>
                 <TextButton onClick={onLearn}>Learn how to play</TextButton>
             </GuideBar>
 

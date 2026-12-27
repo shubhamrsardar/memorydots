@@ -7,6 +7,15 @@ export function connectingMessage(since: number, now: number): string {
     return now - since >= WAKING_AFTER_MS ? "Waking the server, about a minute" : "Connecting…";
 }
 
+/**
+ * The guide message while there is no game to show yet and the connection is being made or re-made.
+ * Being offline is said first, because then waiting is not about the server at all.
+ */
+export function lobbyMessage(kind: "connecting" | "reconnecting", since: number, now: number, online: boolean): string {
+    if (!online) return "You're offline";
+    return kind === "reconnecting" ? "Reconnecting…" : connectingMessage(since, now);
+}
+
 /** Whether the connection is finished for good, so the screen should leave the game. */
 export function isTerminal(status: RemoteStatus): boolean {
     return status.phase === "closed" || status.phase === "error";

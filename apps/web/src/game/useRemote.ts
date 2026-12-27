@@ -3,6 +3,8 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { RemoteStatus } from "@memorydots/session";
 import type { RemoteTransport } from "./remoteTransport";
+import { watchServer } from "./serverWake";
+import type { ServerHealth } from "./serverWake";
 
 const NO_TRANSPORT = () => () => {};
 
@@ -28,4 +30,44 @@ export function useNow(intervalMs: number, refreshKey?: unknown): number {
         return () => clearInterval(id);
     }, [intervalMs, refreshKey]);
     return now;
+}
+
+function subscribeOnline(onChange: () => void): () => void {
+    window.addEventListener("online", onChange);
+    window.addEventListener("offline", onChange);
+    return () => {
+        window.removeEventListener("online", onChange);
+        window.removeEventListener("offline", onChange);
+    };
+}
+
+/** Whether the browser thinks it has a network connection (it cannot tell whether the server is reachable). */
+export function useOnline(): boolean {
+    return useSyncExternalStore(
+        subscribeOnline,
+        () => navigator.onLine,
+        () => true,
+    );
+}
+
+/**
+ * What the game server's health check says, while `healthUrl` is given (pass null to stop asking). It asks
+ * again from the start when the browser comes back online.
+ */
+export function useServerHealth(healthUrl: string | null): ServerHealth {
+    const [health, setHealth] = useState<ServerHealth>("checking");
+    const [round, setRound] = useState(0);
+
+    useEffect(() => {
+        if (healthUrl === null) return;
+        return watchServer(healthUrl, setHealth);
+    }, [healthUrl, round]);
+
+    useEffect(() => {
+        const again = () => setRound((n) => n + 1);
+        window.addEventListener("online", again);
+        return () => window.removeEventListener("online", again);
+    }, []);
+
+    return health;
 }

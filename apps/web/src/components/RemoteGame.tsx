@@ -5,10 +5,10 @@ import type { RemoteIntent } from "@memorydots/session";
 import { copyText } from "../game/clipboard";
 import { getPlayerId } from "../game/playerId";
 import { hallLink, syncHallInUrl } from "../game/remoteLink";
-import { connectingMessage, noticeForStatus, secondsUntil } from "../game/remoteNotices";
+import { lobbyMessage, noticeForStatus, secondsUntil } from "../game/remoteNotices";
 import { remotePlayers } from "../game/remotePlayers";
 import { RemoteTransport } from "../game/remoteTransport";
-import { useNow, useRemoteStatus } from "../game/useRemote";
+import { useNow, useOnline, useRemoteStatus } from "../game/useRemote";
 import GameView from "./GameView";
 import LobbyView from "./LobbyView";
 import TextButton from "./TextButton";
@@ -33,6 +33,7 @@ export default function RemoteGame({ serverUrl, intent, slot, onLeave, onEnded }
     const [copy, setCopy] = useState<"copied" | "failed" | null>(null);
     const status = useRemoteStatus(transport);
     const now = useNow(250, status);
+    const online = useOnline();
 
     useEffect(() => {
         const t = new RemoteTransport({
@@ -81,7 +82,7 @@ export default function RemoteGame({ serverUrl, intent, slot, onLeave, onEnded }
 
     if (status.phase === "connecting") {
         return (
-            <LobbyView message={connectingMessage(status.since, now)} seatLabel="Remote">
+            <LobbyView message={lobbyMessage("connecting", status.since, now, online)} seatLabel="Remote">
                 {cancel}
             </LobbyView>
         );
@@ -109,7 +110,7 @@ export default function RemoteGame({ serverUrl, intent, slot, onLeave, onEnded }
 
     if (status.phase === "reconnecting") {
         return (
-            <LobbyView message="Reconnecting…" seatLabel="Remote">
+            <LobbyView message={lobbyMessage("reconnecting", status.since, now, online)} seatLabel="Remote">
                 {cancel}
             </LobbyView>
         );
