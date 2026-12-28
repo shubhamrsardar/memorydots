@@ -105,7 +105,16 @@ export default function RemoteGame({ serverUrl, intent, slot, onLeave, onEnded }
     }
 
     if ((status.phase === "playing" || status.phase === "reconnecting") && transport.hasSnapshot() && transport.seat !== null) {
-        return <GameView transport={transport} players={remotePlayers(transport.seat)} me={transport.seat} onLeave={leave} />;
+        return (
+            <GameView
+                transport={transport}
+                players={remotePlayers(transport.seat)}
+                me={transport.seat}
+                onLeave={leave}
+                reconnecting={status.phase === "reconnecting"}
+                onDecline={() => transport.decline()}
+            />
+        );
     }
 
     if (status.phase === "reconnecting") {

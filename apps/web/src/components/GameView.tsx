@@ -6,6 +6,7 @@ import { guideMessage } from "../game/guide";
 import type { PlayerInfo } from "../game/guide";
 import { avatarOutcome, resultMessage } from "../game/result";
 import { reachMessage } from "../game/reach";
+import { avatarOffline, rematchView } from "../game/rematchView";
 import type { GameTransport } from "../game/transport";
 import { displayedActivePlayer } from "../game/turn";
 import { useCountdown } from "../game/useCountdown";
@@ -17,6 +18,7 @@ import Board from "./Board";
 import BoardArea from "./BoardArea";
 import GuideBar from "./GuideBar";
 import LeaveDialog from "./LeaveDialog";
+import RematchDialog from "./RematchDialog";
 import TextButton from "./TextButton";
 
 interface GameViewProps {
@@ -29,16 +31,22 @@ interface GameViewProps {
      */
     me: number | null;
     onLeave: () => void;
+    /** Remote only: this screen's own connection dropped and is being re-opened. */
+    reconnecting?: boolean;
+    /** Remote only: refuse the other player's rematch request, which ends the game for both. */
+    onDecline?: () => void;
 }
 
 // Works with any GameTransport: it never knows where the rules run or who the other player is.
-export default function GameView({ transport, players, me, onLeave }: GameViewProps) {
+export default function GameView({ transport, players, me, onLeave, reconnecting = false, onDecline }: GameViewProps) {
     const { snapshot, send, rematch } = useGame(transport);
     const { state } = snapshot;
     const secondsLeft = useCountdown(snapshot.clock);
     const [confirmingLeave, setConfirmingLeave] = useState(false);
 
-    const dots = viewerDotViews(snapshot, me);
+    // While reconnecting nothing can be sent, so nothing looks tappable.
+    const viewDots = viewerDotViews(snapshot, me);
+    const dots = reconnecting ? viewDots.map((view) => (view.tappable ? { ...view, tappable: false } : view)) : viewDots;
     const playground = playgroundState(snapshot, me);
     const shownActive = displayedActivePlayer(snapshot);
     const columns = getColumns(dots.length);
@@ -48,12 +56,18 @@ export default function GameView({ transport, players, me, onLeave }: GameViewPr
     // and only after that can a rematch be requested.
     const stage = useResultStage(snapshot);
     const resultDeclared = stage === "result" || stage === "rematch";
-    const message =
-        resultDeclared && state.result !== null
-            ? resultMessage(state.result, players)
-            : guideMessage(snapshot, players);
+    const lostConnection = reconnecting && !ended;
+    const message = lostConnection
+        ? "Reconnecting…"
+        : resultDeclared && state.result !== null
+          ? resultMessage(state.result, players)
+          : guideMessage(snapshot, players);
     // "Reached 14 of 25" sits under the result message, and only once the result is declared.
-    const detail = resultDeclared ? reachMessage(snapshot) : null;
+    const detail = lostConnection ? "The game goes on while you reconnect" : resultDeclared ? reachMessage(snapshot) : null;
+
+    // Remote: a rematch needs the other player's approval (see rematchView).
+    const rematchMode = rematchView(stage, me, snapshot.remote, reconnecting);
+    const otherName = me === null ? "" : players[me === 0 ? 1 : 0].name;
 
     return (
         <div className="flex min-h-0 flex-1 flex-col gap-3">
@@ -76,15 +90,26 @@ export default function GameView({ transport, players, me, onLeave }: GameViewPr
                         active={!ended && shownActive === index}
                         countdown={!ended && shownActive === index ? secondsLeft : null}
                         outcome={resultDeclared ? avatarOutcome(state.result, index) : null}
+                        offline={avatarOffline(index, me, snapshot.remote, reconnecting)}
                     />
                 ))}
             </div>
 
             {/* Leaving counts as a loss; in Local and Bot mode it returns to the empty board. */}
             <GuideBar message={message} detail={detail}>
-                {stage === "rematch" && <TextButton onClick={rematch}>Rematch</TextButton>}
+                {rematchMode === "link" && <TextButton onClick={rematch}>Rematch</TextButton>}
                 <TextButton onClick={() => setConfirmingLeave(true)}>Leave</TextButton>
             </GuideBar>
+
+            {(rematchMode === "asked" || rematchMode === "waiting") && (
+                <RematchDialog
+                    mode={rematchMode}
+                    name={otherName}
+                    onAccept={rematch}
+                    onDecline={() => onDecline?.()}
+                    onLeave={onLeave}
+                />
+            )}
 
             {confirmingLeave && (
                 <LeaveDialog onLeave={onLeave} onStay={() => setConfirmingLeave(false)} />

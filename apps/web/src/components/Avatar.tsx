@@ -9,11 +9,13 @@ interface AvatarProps {
   countdown?: number | null;
   /** Set once the result is declared: a crown for the winner, a red ring for the loser. */
   outcome?: AvatarOutcome;
+  /** Remote only: this player's connection is down, shown as a low-network icon on the avatar. */
+  offline?: boolean;
 }
 
 // Blue ring marks the active player. The label is also bold, the guide message names the turn
 // in words, and the crown is a symbol, so colour is never the only cue.
-export default function Avatar({ logo, name, active, countdown = null, outcome = null }: AvatarProps) {
+export default function Avatar({ logo, name, active, countdown = null, outcome = null, offline = false }: AvatarProps) {
   const ring =
     outcome === "loser" ? "ring-4 ring-red-600" : active ? "ring-4 ring-blue-500" : "ring-2 ring-white/40";
 
@@ -32,6 +34,19 @@ export default function Avatar({ logo, name, active, countdown = null, outcome =
         >
           {logo}
         </div>
+        {offline && (
+          <span
+            aria-hidden="true"
+            className="absolute -bottom-1 -right-2 flex h-7 w-7 items-center justify-center rounded-full bg-white text-black"
+          >
+            <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor">
+              <rect x="1" y="10" width="3" height="5" rx="0.5" />
+              <rect x="6.5" y="6" width="3" height="9" rx="0.5" />
+              <rect x="12" y="2" width="3" height="13" rx="0.5" opacity="0.35" />
+              <path d="M1 1.5 15 14.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" fill="none" />
+            </svg>
+          </span>
+        )}
         {countdown !== null && (
           <span
             aria-hidden="true"
@@ -42,6 +57,7 @@ export default function Avatar({ logo, name, active, countdown = null, outcome =
         )}
       </div>
       <span className={active ? "text-base font-semibold" : "text-base text-white/70"}>{name}</span>
+      {offline && <span className="sr-only">Connection lost</span>}
       {outcome === "winner" && <span className="sr-only">Winner</span>}
       {outcome === "loser" && <span className="sr-only">Lost</span>}
     </div>
