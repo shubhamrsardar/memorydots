@@ -1,3 +1,5 @@
+> **Done.** Remote mode was built in steps 5.1 to 5.4. This file is kept for history; the current handoff is `handoff-random.md`.
+
 # Handoff for the Remote chat (after v0.3.0)
 
 Read `GAME_SPEC.md` first: it is the source of truth, and decisions 15 to 52 record what changed during the Bot work.
