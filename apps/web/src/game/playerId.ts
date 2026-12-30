@@ -9,6 +9,16 @@ export interface StorageLike {
 export const PLAYER_ID_KEY = "memorydots.playerId";
 
 /**
+ * A new random ID: 128 random bits as 32 hex characters. It uses `getRandomValues`, which every browser offers
+ * on any page, and not `crypto.randomUUID`, which browsers hide on pages that are not secure (https or
+ * localhost). A phone opening the development server over plain http on the Wi-Fi is such a page.
+ */
+export function randomPlayerId(): string {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/**
  * The anonymous ID that makes a browser the same player when it comes back (spec section 10). It is a secret:
  * whoever holds it can take this player's seat, so it is only ever sent to the game server in the first message
  * of a connection (decision 62), never put in a link, a URL or a log.
@@ -23,7 +33,7 @@ export const PLAYER_ID_KEY = "memorydots.playerId";
  */
 export function createPlayerIdSource(
     getStorage: () => StorageLike | null,
-    generate: () => string = () => crypto.randomUUID(),
+    generate: () => string = randomPlayerId,
 ): (slot?: string) => string {
     const cache = new Map<string, string>();
 

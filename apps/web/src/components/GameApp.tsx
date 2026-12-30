@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { RemoteIntent } from "@memorydots/session";
 import type { OpponentKind } from "../game/opponents";
 import { readHallParam, readSlot, syncHallInUrl } from "../game/remoteLink";
-import { SERVER_URL, healthUrlFor } from "../game/serverUrl";
+import { SERVER_AVAILABLE, currentServerUrl, healthUrlFor } from "../game/serverUrl";
 import { serverNote } from "../game/serverWake";
 import { useOnline, useServerHealth } from "../game/useRemote";
 import BotGame from "./BotGame";
@@ -32,7 +32,8 @@ export default function GameApp() {
     // On the landing board, ask the game server's health check: it starts a sleeping host waking up before the
     // player chooses Remote, and lets the board say so. Not asked while a game or the rules page is open.
     const onLanding = mode === null && !learning;
-    const health = useServerHealth(onLanding && SERVER_URL !== null ? healthUrlFor(SERVER_URL) : null);
+    const serverUrl = SERVER_AVAILABLE ? currentServerUrl() : null;
+    const health = useServerHealth(onLanding && serverUrl !== null ? healthUrlFor(serverUrl) : null);
     const online = useOnline();
 
     // A friend opening the link: the hall code is in the address. (Read after the page has loaded, so the
@@ -41,7 +42,7 @@ export default function GameApp() {
         const search = window.location.search;
         const hall = readHallParam(search);
         if (hall === null) return;
-        if (SERVER_URL === null) {
+        if (!SERVER_AVAILABLE) {
             setNotice("Remote games are not available here.");
             syncHallInUrl(null);
             return;
@@ -71,8 +72,8 @@ export default function GameApp() {
 
     if (mode?.kind === "local") return <LocalGame onLeave={leave} />;
     if (mode?.kind === "bot") return <BotGame onLeave={leave} />;
-    if (mode?.kind === "remote" && SERVER_URL !== null) {
-        return <RemoteGame serverUrl={SERVER_URL} intent={mode.intent} slot={mode.slot} onLeave={leave} onEnded={ended} />;
+    if (mode?.kind === "remote" && serverUrl !== null) {
+        return <RemoteGame serverUrl={serverUrl} intent={mode.intent} slot={mode.slot} onLeave={leave} onEnded={ended} />;
     }
     if (learning) return <LearnRules onClose={() => setLearning(false)} />;
     return (
@@ -83,8 +84,8 @@ export default function GameApp() {
                 setLearning(true);
             }}
             notice={notice}
-            remoteAvailable={SERVER_URL !== null}
-            serverNote={SERVER_URL !== null ? serverNote(health, online) : null}
+            remoteAvailable={SERVER_AVAILABLE}
+            serverNote={SERVER_AVAILABLE ? serverNote(health, online) : null}
         />
     );
 }

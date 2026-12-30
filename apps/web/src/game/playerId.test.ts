@@ -1,6 +1,6 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { isPlayerId } from "@memorydots/session";
-import { PLAYER_ID_KEY, createPlayerIdSource } from "./playerId";
+import { PLAYER_ID_KEY, createPlayerIdSource, randomPlayerId } from "./playerId";
 import type { StorageLike } from "./playerId";
 
 class FakeStorage implements StorageLike {
@@ -16,6 +16,28 @@ class FakeStorage implements StorageLike {
 const VALID = "3f9c2a7e-1b4d-4c8e-9a10-5d6e7f8a9b0c";
 let counter = 0;
 const generate = () => `generated-id-${String(++counter).padStart(8, "0")}-abcdef`;
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+});
+
+describe("randomPlayerId", () => {
+    test("is 32 hex characters and a valid player ID, different every time", () => {
+        const ids = Array.from({ length: 20 }, () => randomPlayerId());
+        for (const id of ids) {
+            expect(id).toMatch(/^[0-9a-f]{32}$/);
+            expect(isPlayerId(id)).toBe(true);
+        }
+        expect(new Set(ids).size).toBe(20);
+    });
+
+    test("works on a page that is not secure, where crypto.randomUUID does not exist", () => {
+        vi.stubGlobal("crypto", { getRandomValues: globalThis.crypto.getRandomValues.bind(globalThis.crypto) });
+        expect(typeof (globalThis.crypto as { randomUUID?: unknown }).randomUUID).toBe("undefined");
+        expect(isPlayerId(randomPlayerId())).toBe(true);
+        expect(isPlayerId(createPlayerIdSource(() => null)())).toBe(true);
+    });
+});
 
 describe("the browser's player ID", () => {
     test("is made once, saved, and the same on every call", () => {
