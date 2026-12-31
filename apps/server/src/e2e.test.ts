@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import WebSocket from "ws";
-import { RemoteClient } from "@memorydots/session";
+import { HANDOFF_MS, RemoteClient } from "@memorydots/session";
 import type { RemoteIntent, RemoteStatus, Snapshot } from "@memorydots/session";
 import { loadConfig } from "./env";
 import { createGameServer } from "./gameServer";
@@ -140,7 +140,7 @@ describe("meeting through a link", () => {
         expect(seen.handoff).not.toBeNull();
         const untilHandoffEnds = seen.handoff!.endsAt - (Date.now() + skew); // on B's own clock
         expect(untilHandoffEnds).toBeGreaterThan(0);
-        expect(untilHandoffEnds).toBeLessThanOrEqual(1_300);
+        expect(untilHandoffEnds).toBeLessThanOrEqual(HANDOFF_MS);
 
         // After the pause the turn passes and B's stall clock starts, again on B's own clock.
         const next = await waitState(b, (s) => s.state.activePlayer === 1 && s.clock !== null);

@@ -82,7 +82,8 @@ button {
   animation-fill-mode: both;
 }
 
-/* The ring around the newly added dot fades in, stays while the sequence fades, then fades out last. */
+/* The ring around the newly added dot fades in, stays, then fades away together with the sequence (its fade-out
+   uses the same delay, duration and easing as the white layer above). */
 @keyframes dot-ring-in {
   from {
     opacity: 0;

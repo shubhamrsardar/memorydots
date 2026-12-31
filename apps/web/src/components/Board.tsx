@@ -1,6 +1,6 @@
 import { dotLabel } from "../game/boardModel";
-import { RELEASE_FADE_MS, RING_FADE_IN_MS, RING_FADE_OUT_MS, TAPPED_COLOUR, TAP_MARK_FADE_MS } from "../game/config";
-import { RELEASE_START_MS, RING_FADE_OUT_START_MS } from "../game/handoff";
+import { RELEASE_FADE_MS, RING_FADE_IN_MS, TAPPED_COLOUR, TAP_MARK_FADE_MS } from "../game/config";
+import { RELEASE_START_MS } from "../game/handoff";
 import type { CSSProperties } from "react";
 import type { DotTone, DotView } from "../game/boardModel";
 
@@ -68,14 +68,15 @@ export default function Board({ dots, columns, onTap }: BoardProps) {
                             />
                         )}
                         {/* The ring marks the dot just added, so the player can see their turn is over. It fades
-                            in, stays constant while the sequence fades, and fades out last. */}
+                            in, stays constant, and fades away together with the sequence (same start, same
+                            length, same easing as the white layer above), so the turn passes in one smooth move. */}
                         {view.added && (
                             <span
                                 aria-hidden="true"
                                 className="dot-ring pointer-events-none absolute -inset-[5px] rounded-full border-[3px] border-blue-500"
                                 style={{
-                                    animationDuration: `${RING_FADE_IN_MS}ms, ${RING_FADE_OUT_MS}ms`,
-                                    animationDelay: `0ms, ${RING_FADE_OUT_START_MS}ms`,
+                                    animationDuration: `${RING_FADE_IN_MS}ms, ${RELEASE_FADE_MS}ms`,
+                                    animationDelay: `0ms, ${RELEASE_START_MS}ms`,
                                 }}
                             />
                         )}

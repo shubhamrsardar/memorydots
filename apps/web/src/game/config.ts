@@ -9,7 +9,6 @@ export {
   HANDOFF_HOLD_MS,
   HANDOFF_SETTLE_MS,
   RELEASE_FADE_MS,
-  RING_FADE_OUT_MS,
 } from "@memorydots/session";
 
 export const LOCAL_CONFIG: EngineConfig = STANDARD_CONFIG;
@@ -18,7 +17,7 @@ export const LOCAL_CONFIG: EngineConfig = STANDARD_CONFIG;
 export const BOARD_DOT_COUNT = LOCAL_CONFIG.levels[0].dotCount;
 
 // How long the ring around the new dot takes to fade in after a dot is added. Purely visual, so it stays
-// here; the steps that decide when the turn switches (hold, release, ring fade-out, settle) are shared.
+// here; the steps that decide when the turn switches (hold, fade, settle) are shared.
 export const RING_FADE_IN_MS = 200;
 
 // One person looking at their own screen (the empty board now; Bot, Remote and Random later).
