@@ -1,4 +1,5 @@
 import { TURN_FADE_MS } from "../game/config";
+import { ringAppearance } from "../game/colour";
 import type { AvatarOutcome } from "../game/result";
 
 interface AvatarProps {
@@ -11,13 +12,28 @@ interface AvatarProps {
   outcome?: AvatarOutcome;
   /** Remote only: this player's connection is down, shown as a low-network icon on the avatar. */
   offline?: boolean;
+  /** How blue the ring is, from 0 (dull grey) to 1 (full blue). Defaults to the two-state ring: 1 if active, else 0. */
+  ringLevel?: number;
+  /** How long the ring takes to move to a new level. */
+  ringMs?: number;
 }
 
-// Blue ring marks the active player. The label is also bold, the guide message names the turn
-// in words, and the crown is a symbol, so colour is never the only cue.
-export default function Avatar({ logo, name, active, countdown = null, outcome = null, offline = false }: AvatarProps) {
-  const ring =
-    outcome === "loser" ? "ring-4 ring-red-600" : active ? "ring-4 ring-blue-500" : "ring-2 ring-white/40";
+// The ring says whose turn it is and how far through the turn they are: full blue and thick at the start of a
+// turn, dull grey and thin once it is over, and in between as they tap (see turnProgress.ts). The label is also
+// bold for the active player, the guide message names the turn in words, and the crown is a symbol, so colour is
+// never the only cue. A loser's ring is red.
+export default function Avatar({
+  logo,
+  name,
+  active,
+  countdown = null,
+  outcome = null,
+  offline = false,
+  ringLevel,
+  ringMs = TURN_FADE_MS,
+}: AvatarProps) {
+  const loser = outcome === "loser";
+  const { colour, width } = ringAppearance(ringLevel ?? (active ? 1 : 0));
 
   return (
     <div className="flex w-28 flex-col items-center gap-1" aria-current={active ? "true" : undefined}>
@@ -28,8 +44,11 @@ export default function Avatar({ logo, name, active, countdown = null, outcome =
           </span>
         )}
         <div
-          className={`flex h-14 w-14 items-center justify-center rounded-full bg-white/10 text-xl font-bold transition-shadow motion-reduce:transition-none ${ring}`}
-          style={{ transitionDuration: `${TURN_FADE_MS}ms` }}
+          className={`flex h-14 w-14 items-center justify-center rounded-full bg-white/10 text-xl font-bold transition-shadow motion-reduce:transition-none ${loser ? "ring-4 ring-red-600" : ""}`}
+          style={{
+            transitionDuration: `${ringMs}ms`,
+            ...(loser ? {} : { boxShadow: `0 0 0 ${width}px ${colour}` }),
+          }}
           aria-hidden="true"
         >
           {logo}

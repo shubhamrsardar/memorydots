@@ -8,11 +8,12 @@ import { avatarOutcome, resultMessage } from "../game/result";
 import { reachMessage } from "../game/reach";
 import { avatarOffline, rematchView } from "../game/rematchView";
 import type { GameTransport } from "../game/transport";
+import { borderLevel, ringLevels, turnTransitions } from "../game/turnProgress";
 import { displayedActivePlayer } from "../game/turn";
 import { useCountdown } from "../game/useCountdown";
 import { useGame } from "../game/useGame";
 import { useResultStage } from "../game/useResultStage";
-import { playgroundState, viewerDotViews } from "../game/viewer";
+import { viewerDotViews } from "../game/viewer";
 import Avatar from "./Avatar";
 import Board from "./Board";
 import BoardArea from "./BoardArea";
@@ -47,7 +48,9 @@ export default function GameView({ transport, players, me, onLeave, reconnecting
     // While reconnecting nothing can be sent, so nothing looks tappable.
     const viewDots = viewerDotViews(snapshot, me);
     const dots = reconnecting ? viewDots.map((view) => (view.tappable ? { ...view, tappable: false } : view)) : viewDots;
-    const playground = playgroundState(snapshot, me);
+    // How blue each ring (and the border) is, which moves with the turn's progress rather than jumping at the end.
+    const levels = ringLevels(snapshot);
+    const { ringMs, borderMs } = turnTransitions(snapshot);
     const shownActive = displayedActivePlayer(snapshot);
     const columns = getColumns(dots.length);
     const ended = state.phase === "ended";
@@ -71,8 +74,8 @@ export default function GameView({ transport, players, me, onLeave, reconnecting
 
     return (
         <div className="flex min-h-0 flex-1 flex-col gap-3">
-            {/* The border is blue on your turn and grey while you wait. A shared screen (Local) keeps it blue. */}
-            <BoardArea border={playground.border}>
+            {/* The border follows your own ring: blue at the start of your turn, grey once it is over. A shared screen (Local) keeps it blue. */}
+            <BoardArea borderLevel={borderLevel(snapshot, me, levels)} borderMs={borderMs}>
                 <Board
                     dots={dots}
                     columns={columns}
@@ -91,6 +94,8 @@ export default function GameView({ transport, players, me, onLeave, reconnecting
                         countdown={!ended && shownActive === index ? secondsLeft : null}
                         outcome={resultDeclared ? avatarOutcome(state.result, index) : null}
                         offline={avatarOffline(index, me, snapshot.remote, reconnecting)}
+                        ringLevel={levels[index]}
+                        ringMs={ringMs}
                     />
                 ))}
             </div>
