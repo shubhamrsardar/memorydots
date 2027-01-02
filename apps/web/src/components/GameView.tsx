@@ -100,7 +100,7 @@ export default function GameView({ transport, players, me, onLeave, reconnecting
                 ))}
             </div>
 
-            {/* Leaving counts as a loss; in Local and Bot mode it returns to the empty board. */}
+            {/* Leaving a live round counts as a loss (not once it has ended); in Local and Bot mode it returns to the empty board. */}
             <GuideBar message={message} detail={detail}>
                 {rematchMode === "link" && <TextButton onClick={rematch}>Rematch</TextButton>}
                 <TextButton onClick={() => setConfirmingLeave(true)}>Leave</TextButton>
@@ -117,7 +117,7 @@ export default function GameView({ transport, players, me, onLeave, reconnecting
             )}
 
             {confirmingLeave && (
-                <LeaveDialog onLeave={onLeave} onStay={() => setConfirmingLeave(false)} />
+                <LeaveDialog roundOver={ended} onLeave={onLeave} onStay={() => setConfirmingLeave(false)} />
             )}
         </div>
     );
